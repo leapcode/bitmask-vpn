@@ -227,7 +227,7 @@ installer: check_qtifw checksign
 	@cp ${VENDOR_PATH}/assets/installer-logo.png ${INSTALLER}/config/installer-logo.png
 ifeq (${PLATFORM}, darwin)
 	@mkdir -p ${INST_DATA}/helper
-	@VERSION=${VERSION} VENDOR_PATH=${VENDOR_PATH} PROVIDER=${PROVIDER} ${SCRIPTS}/gen-qtinstaller osx ${INSTALLER}
+	@VERSION=${VERSION} VENDOR_PATH=${VENDOR_PATH} PROVIDER=${PROVIDER} APPNAME=${APPNAME} ${SCRIPTS}/gen-qtinstaller osx ${INSTALLER}
 	@cp "${TEMPLATES}/osx/bitmask.pf.conf" ${INST_DATA}helper/bitmask.pf.conf
 	@cp "${TEMPLATES}/osx/client.up.sh" ${INST_DATA}/
 	@cp "${TEMPLATES}/osx/client.down.sh" ${INST_DATA}/
@@ -246,7 +246,7 @@ endif
 endif
 ifeq (${PLATFORM}, windows)
 	@wget ${OPENVPN_WINDOWS_INSTALLER} -O ${INST_DATA}/openvpn-installer.msi
-	@VERSION=${VERSION} VENDOR_PATH=${VENDOR_PATH} PROVIDER=${PROVIDER} ${SCRIPTS}/gen-qtinstaller windows ${INSTALLER}
+	@VERSION=${VERSION} VENDOR_PATH=${VENDOR_PATH} PROVIDER=${PROVIDER} APPNAME=${APPNAME} ${SCRIPTS}/gen-qtinstaller windows ${INSTALLER}
 ifeq (${VENDOR_PATH}, providers)
 	@cp ${VENDOR_PATH}/${PROVIDER}/assets/icon.ico ${INST_DATA}/icon.ico
 else
@@ -265,7 +265,7 @@ endif
 	@cp -r $(shell cygpath $(shell ${QMAKE} -query 'QT_INSTALL_QML')) ${INST_DATA}
 endif
 ifeq (${PLATFORM}, linux)
-	@VERSION=${VERSION} PROVIDER=${PROVIDER} ${SCRIPTS}/gen-qtinstaller linux ${INSTALLER}
+	@VERSION=${VERSION} PROVIDER=${PROVIDER} APPNAME=${APPNAME} ${SCRIPTS}/gen-qtinstaller linux ${INSTALLER}
 endif
 	@echo "[+] All templates, binaries and libraries copied to build/installer."
 	@echo "[+] Now building the installer."

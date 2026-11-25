@@ -32,6 +32,7 @@ build_macos:
   stage: build
   script:
     - export PROVIDERS=coopvpn,riseup
+    - export APPNAME=Bitmask
     - export DEFAULT_PROVIDER=""
     - make vendor
     - make -j4 build

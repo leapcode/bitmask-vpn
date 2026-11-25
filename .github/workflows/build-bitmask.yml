@@ -1,0 +1,16 @@
+name: Build Bitmask
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-provider.yml
+    with:
+      provider: bitmask
+      providers: riseup,coopvpn
+      app_name: Bitmask

@@ -1,0 +1,176 @@
+name: Build provider app
+
+on:
+  workflow_call:
+    inputs:
+      provider:
+        description: Provider ID from providers/vendor.conf, or artifact prefix for a multi-provider build
+        required: true
+        type: string
+      providers:
+        description: Comma-separated provider IDs for a multi-provider build
+        required: false
+        type: string
+        default: ''
+      app_name:
+        description: Application display name override
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: C:\msys64\usr\bin\bash.exe -e -o pipefail {0}
+    steps:
+      - name: Configure git
+        run: git config --global core.autocrlf input
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install aqtinstall
+        shell: pwsh
+        run: python -m pip install --user aqtinstall==3.3.0
+
+      - name: Install Qt
+        shell: pwsh
+        run: |
+          python -m aqt install-qt -O C:\Qt windows desktop 6.6.3 win64_mingw
+          python -m aqt install-tool -O C:\Qt windows desktop tools_mingw90
+          python -m aqt install-tool -O C:\Qt windows desktop tools_ifw qt.tools.ifw.47
+
+      - name: Install MSYS2 build tools
+        shell: pwsh
+        run: C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed make wget tar python"
+
+      - name: Build app and installer
+        env:
+          INPUT_PROVIDER: ${{ inputs.provider }}
+          INPUT_PROVIDERS: ${{ inputs.providers }}
+          INPUT_APP_NAME: ${{ inputs.app_name }}
+        run: |
+          export PATH="/c/Qt/Tools/mingw1120_64/bin:/c/Qt/6.6.3/mingw_64/bin:/c/Qt/Tools/QtInstallerFramework/4.7/bin:/c/msys64/usr/bin:$PATH"
+          if [ -n "$INPUT_PROVIDERS" ]; then
+            export PROVIDERS="$INPUT_PROVIDERS"
+            export DEFAULT_PROVIDER=""
+          else
+            export PROVIDER="$INPUT_PROVIDER"
+          fi
+          if [ -n "$INPUT_APP_NAME" ]; then
+            export APPNAME="$INPUT_APP_NAME"
+          fi
+          make vendor
+          make build
+          make installer
+
+      - name: Upload application
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.provider }}-windows-app
+          path: build/qt/release/*.exe
+          if-no-files-found: error
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.provider }}-windows-installer
+          path: build/installer/*.exe
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install Homebrew packages
+        run: brew install make aqtinstall
+
+      - name: Install Qt
+        run: |
+          aqt install-qt -O "$HOME/Qt" mac desktop 6.6.3 clang_64
+          aqt install-tool -O "$HOME/Qt" mac desktop tools_ifw qt.tools.ifw.47
+
+      - name: Read OpenVPN version
+        run: |
+          OPENVPN_VERSION="$(grep '^OPENVPN=' branding/thirdparty/openvpn/build_openvpn.sh | cut -d= -f2 | tr -d '"')"
+          OPENVPN_IMAGE="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')-openvpn"
+          echo "OPENVPN_VERSION=$OPENVPN_VERSION" >> "$GITHUB_ENV"
+          echo "OPENVPN_IMAGE=$OPENVPN_IMAGE" >> "$GITHUB_ENV"
+
+      - name: Setup ORAS
+        uses: oras-project/setup-oras@v2
+
+      - name: Login to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Restore OpenVPN from GHCR
+        run: |
+          mkdir -p "$HOME/openvpn_build/sbin" "$RUNNER_TEMP/openvpn"
+          oras pull "$OPENVPN_IMAGE:${OPENVPN_VERSION}-macos-arm64" -o "$RUNNER_TEMP/openvpn"
+          install -m 755 "$RUNNER_TEMP/openvpn/$OPENVPN_VERSION" "$HOME/openvpn_build/sbin/$OPENVPN_VERSION"
+
+      - name: Build app and installer
+        env:
+          INPUT_PROVIDER: ${{ inputs.provider }}
+          INPUT_PROVIDERS: ${{ inputs.providers }}
+          INPUT_APP_NAME: ${{ inputs.app_name }}
+        run: |
+          export PATH="$(brew --prefix make)/libexec/gnubin:$HOME/Qt/6.6.3/macos/bin:$HOME/Qt/Tools/QtInstallerFramework/4.7/bin:$PATH"
+          export MACOSX_DEPLOYMENT_TARGET=12
+          if [ -n "$INPUT_PROVIDERS" ]; then
+            export PROVIDERS="$INPUT_PROVIDERS"
+            export DEFAULT_PROVIDER=""
+          else
+            export PROVIDER="$INPUT_PROVIDER"
+          fi
+          if [ -n "$INPUT_APP_NAME" ]; then
+            export APPNAME="$INPUT_APP_NAME"
+          fi
+          make vendor
+          make build
+          make installer
+
+      - name: Package macOS apps
+        run: |
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          ditto -c -k --sequesterRsrc --keepParent build/qt/release/*.app "$RUNNER_TEMP/artifacts/${{ inputs.provider }}-macos-arm64-app.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/installer/*.app "$RUNNER_TEMP/artifacts/${{ inputs.provider }}-macos-arm64-installer.zip"
+
+      - name: Upload application
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.provider }}-macos-arm64-app
+          path: ${{ runner.temp }}/artifacts/${{ inputs.provider }}-macos-arm64-app.zip
+          if-no-files-found: error
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.provider }}-macos-arm64-installer
+          path: ${{ runner.temp }}/artifacts/${{ inputs.provider }}-macos-arm64-installer.zip
+          if-no-files-found: error

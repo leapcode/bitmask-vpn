@@ -1,0 +1,14 @@
+name: Build CoopVPN
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-provider.yml
+    with:
+      provider: coopvpn

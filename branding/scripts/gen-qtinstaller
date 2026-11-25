@@ -47,7 +47,13 @@ def getData():
     provider = os.environ.get('PROVIDER')
     if not provider:
         provider = getBrandingProvider(config)
-    return getProviderData(provider, config)
+    data = getProviderData(provider, config)
+    # APPNAME is the canonical build-time name, and differs from the branding
+    # provider's applicationName for multi-provider builds.
+    appname = os.environ.get('APPNAME')
+    if appname:
+        data['applicationName'] = appname
+    return data
 
 def generateQtInstallerBoilerplate(data, platform, outDir):
     generateConfig(data, platform, outDir)

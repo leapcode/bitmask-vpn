@@ -1,0 +1,62 @@
+name: Build macOS OpenVPN
+
+# Builds the statically linked OpenVPN binary used by the macOS app and
+# publishes it as an OCI artifact in GHCR. The app workflows pull this
+# artifact instead of rebuilding OpenVPN on every run.
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install GNU make
+        run: brew install make
+
+      - name: Read OpenVPN version
+        run: |
+          OPENVPN_VERSION="$(grep '^OPENVPN=' branding/thirdparty/openvpn/build_openvpn.sh | cut -d= -f2 | tr -d '"')"
+          OPENVPN_IMAGE="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')-openvpn"
+          {
+            echo "OPENVPN_VERSION=$OPENVPN_VERSION"
+            echo "OPENVPN_IMAGE=$OPENVPN_IMAGE"
+          } >> "$GITHUB_ENV"
+
+      - name: Build OpenVPN
+        run: |
+          export PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
+          export MACOSX_DEPLOYMENT_TARGET=12
+          ./branding/thirdparty/openvpn/build_openvpn.sh
+
+      - name: Verify OpenVPN binary
+        run: |
+          test -x "$HOME/openvpn_build/sbin/$OPENVPN_VERSION"
+          file "$HOME/openvpn_build/sbin/$OPENVPN_VERSION" | grep -q arm64
+
+      - name: Setup ORAS
+        uses: oras-project/setup-oras@v2
+
+      - name: Login to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push OpenVPN to GHCR
+        run: |
+          cd "$HOME/openvpn_build/sbin"
+          oras push "$OPENVPN_IMAGE:${OPENVPN_VERSION}-macos-arm64" \
+            --artifact-type application/vnd.leap.openvpn.binary \
+            --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --annotation "org.opencontainers.image.version=$OPENVPN_VERSION" \
+            "$OPENVPN_VERSION:application/octet-stream"
