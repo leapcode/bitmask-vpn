@@ -29,13 +29,13 @@ jobs:
       run:
         shell: C:\msys64\usr\bin\bash.exe -e -o pipefail {0}
     steps:
-      - name: Configure git
-        run: git config core.autocrlf input
-
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Configure git
+        run: git config core.autocrlf input
 
       - name: Set up Go
         uses: actions/setup-go@v7
