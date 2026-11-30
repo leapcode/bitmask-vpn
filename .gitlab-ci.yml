@@ -37,6 +37,15 @@ build_macos:
     - make vendor
     - make -j4 build
     - make installer
+    # verify arches/universal build
+    - |
+      app=$(echo build/installer/packages/bitmaskvpn/data/*.app)
+      for f in $(find build/qt/release -path '*/Contents/MacOS/*' -type f) \
+               $app/openvpn.leap $app/bitmask-helper $app/post-install; do
+        echo "$f: $(lipo -archs "$f")"
+        lipo -archs "$f" | grep -q x86_64
+        lipo -archs "$f" | grep -q arm64
+      done
   tags:
     - macos
   artifacts:
