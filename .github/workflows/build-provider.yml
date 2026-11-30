@@ -181,8 +181,14 @@ jobs:
           done
           # macdeployqt must rewrite both slices to the bundled frameworks
           exe=$(echo "$app/Contents/MacOS/"*)
-          otool -arch x86_64 -L "$exe" | grep -q '@executable_path'
-          otool -arch arm64 -L "$exe" | grep -q '@executable_path'
+          for arch in x86_64 arm64; do
+            echo "checking $arch"
+            otool -arch "$arch" -L "$exe"
+            otool -arch "$arch" -l "$exe"
+            otool -arch "$arch" -L "$exe" | grep -q '@rpath/QtCore.framework'
+            otool -arch "$arch" -l "$exe" | grep -Eq '@(executable_path|loader_path)/\.\./Frameworks'
+            ! otool -arch "$arch" -L "$exe" | grep -q '/Qt/'
+          done
 
       - name: Package macOS apps
         run: |
