@@ -39,12 +39,18 @@ jobs:
         run: |
           export PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
           export MACOSX_DEPLOYMENT_TARGET=12
+          export ARCH=universal
           ./branding/thirdparty/openvpn/build_openvpn.sh
 
       - name: Verify OpenVPN binary
         run: |
-          test -x "$HOME/openvpn_build/sbin/$OPENVPN_VERSION"
-          file "$HOME/openvpn_build/sbin/$OPENVPN_VERSION" | grep -q arm64
+          bin="$HOME/openvpn_build/sbin/$OPENVPN_VERSION"
+          test -x "$bin"
+          archs=$(lipo -archs "$bin")
+          echo "$bin: $archs"
+          echo "$archs" | grep -q x86_64
+          echo "$archs" | grep -q arm64
+          "$bin" --version
 
       - name: Setup ORAS
         uses: oras-project/setup-oras@v2
@@ -55,7 +61,7 @@ jobs:
       - name: Push OpenVPN to GHCR
         run: |
           cd "$HOME/openvpn_build/sbin"
-          oras push "$OPENVPN_IMAGE:${OPENVPN_VERSION}-macos-arm64" \
+          oras push "$OPENVPN_IMAGE:${OPENVPN_VERSION}-macos-universal" \
             --artifact-type application/vnd.leap.openvpn.binary \
             --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --annotation "org.opencontainers.image.version=$OPENVPN_VERSION" \

@@ -96,6 +96,8 @@ jobs:
     permissions:
       contents: read
       packages: read
+    env:
+      MACOSX_DEPLOYMENT_TARGET: 12
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -115,6 +117,12 @@ jobs:
           aqt install-qt -O "$HOME/Qt" mac desktop 6.6.3 clang_64
           aqt install-tool -O "$HOME/Qt" mac desktop tools_ifw qt.tools.ifw.47
 
+      - name: Install Rosetta
+        run: |
+          # QTIFW's installer tools are x86_64 only
+          sudo softwareupdate --install-rosetta --agree-to-license || true
+          arch -x86_64 /usr/bin/true
+
       - name: Read OpenVPN version
         run: |
           OPENVPN_VERSION="$(grep '^OPENVPN=' branding/thirdparty/openvpn/build_openvpn.sh | cut -d= -f2 | tr -d '"')"
@@ -131,46 +139,69 @@ jobs:
       - name: Restore OpenVPN from GHCR
         run: |
           mkdir -p "$HOME/openvpn_build/sbin" "$RUNNER_TEMP/openvpn"
-          oras pull "$OPENVPN_IMAGE:${OPENVPN_VERSION}-macos-arm64" -o "$RUNNER_TEMP/openvpn"
+          oras pull "$OPENVPN_IMAGE:${OPENVPN_VERSION}-macos-universal" -o "$RUNNER_TEMP/openvpn"
           install -m 755 "$RUNNER_TEMP/openvpn/$OPENVPN_VERSION" "$HOME/openvpn_build/sbin/$OPENVPN_VERSION"
+          "$HOME/openvpn_build/sbin/$OPENVPN_VERSION" --version
+          arch -x86_64 "$HOME/openvpn_build/sbin/$OPENVPN_VERSION" --version
 
-      - name: Build app and installer
+      - name: Configure provider
         env:
           INPUT_PROVIDER: ${{ inputs.provider }}
           INPUT_PROVIDERS: ${{ inputs.providers }}
           INPUT_APP_NAME: ${{ inputs.app_name }}
         run: |
-          export PATH="$(brew --prefix make)/libexec/gnubin:$HOME/Qt/6.6.3/macos/bin:$HOME/Qt/Tools/QtInstallerFramework/4.7/bin:$PATH"
-          export MACOSX_DEPLOYMENT_TARGET=12
           if [ -n "$INPUT_PROVIDERS" ]; then
-            export PROVIDERS="$INPUT_PROVIDERS"
-            export DEFAULT_PROVIDER=""
+            echo "PROVIDERS=$INPUT_PROVIDERS" >> "$GITHUB_ENV"
+            echo "DEFAULT_PROVIDER=" >> "$GITHUB_ENV"
           else
-            export PROVIDER="$INPUT_PROVIDER"
+            echo "PROVIDER=$INPUT_PROVIDER" >> "$GITHUB_ENV"
           fi
           if [ -n "$INPUT_APP_NAME" ]; then
-            export APPNAME="$INPUT_APP_NAME"
+            echo "APPNAME=$INPUT_APP_NAME" >> "$GITHUB_ENV"
           fi
+
+      - name: Build app and installer
+        run: |
+          export PATH="$(brew --prefix make)/libexec/gnubin:$HOME/Qt/6.6.3/macos/bin:$HOME/Qt/Tools/QtInstallerFramework/4.7/bin:$PATH"
           make vendor
           make build
           make installer
 
+      - name: Assert universal payload
+        run: |
+          set -e
+          # QTIFW ships no universal installer base, so the installer stays x86_64;
+          # everything it installs must run on both architectures.
+          app=$(echo build/installer/packages/bitmaskvpn/data/*.app)
+          for f in "$app/Contents/MacOS/"* "$app/bitmask-helper" "$app/post-install" "$app/openvpn.leap" \
+                   "$app/Contents/Frameworks/QtCore.framework/QtCore"; do
+            echo "$f: $(lipo -archs "$f")"
+            lipo -archs "$f" | grep -q x86_64
+            lipo -archs "$f" | grep -q arm64
+          done
+          # macdeployqt must rewrite both slices to the bundled frameworks
+          exe=$(echo "$app/Contents/MacOS/"*)
+          otool -arch x86_64 -L "$exe" | grep -q '@executable_path'
+          otool -arch arm64 -L "$exe" | grep -q '@executable_path'
+
       - name: Package macOS apps
         run: |
           mkdir -p "$RUNNER_TEMP/artifacts"
-          ditto -c -k --sequesterRsrc --keepParent build/qt/release/*.app "$RUNNER_TEMP/artifacts/${{ inputs.provider }}-macos-arm64-app.zip"
-          ditto -c -k --sequesterRsrc --keepParent build/installer/*.app "$RUNNER_TEMP/artifacts/${{ inputs.provider }}-macos-arm64-installer.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/qt/release/*.app "$RUNNER_TEMP/artifacts/${{ inputs.provider }}-macos-universal-app.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/installer/*.app "$RUNNER_TEMP/artifacts/${{ inputs.provider }}-macos-installer.zip"
 
       - name: Upload application
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ inputs.provider }}-macos-arm64-app
-          path: ${{ runner.temp }}/artifacts/${{ inputs.provider }}-macos-arm64-app.zip
+          name: ${{ inputs.provider }}-macos-universal-app
+          path: ${{ runner.temp }}/artifacts/${{ inputs.provider }}-macos-universal-app.zip
           if-no-files-found: error
 
+      # QTIFW has no universal installer base, so this installer is x86_64;
+      # the app it installs is universal.
       - name: Upload installer
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ inputs.provider }}-macos-arm64-installer
-          path: ${{ runner.temp }}/artifacts/${{ inputs.provider }}-macos-arm64-installer.zip
+          name: ${{ inputs.provider }}-macos-installer
+          path: ${{ runner.temp }}/artifacts/${{ inputs.provider }}-macos-installer.zip
           if-no-files-found: error
