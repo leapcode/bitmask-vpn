@@ -90,7 +90,11 @@ function buildGoLib {
                 -o lib/libgoshim-$GOARCH_.a $SOURCE_GOLIB
         done
         lipo -create -output $TARGET_GOLIB lib/libgoshim-arm64.a lib/libgoshim-amd64.a
-        rm lib/libgoshim-arm64.a lib/libgoshim-amd64.a
+        # cgo emits one header per output name which is arch specific names
+        # rename to libgoshim.h for gui/handlers.h
+        cp lib/libgoshim-arm64.h lib/libgoshim.h
+        rm lib/libgoshim-arm64.a lib/libgoshim-amd64.a \
+           lib/libgoshim-arm64.h lib/libgoshim-amd64.h
     fi
     if [ "$XBUILD" == "no" ] && [ "$PLATFORM" != "Darwin" ]
     then
