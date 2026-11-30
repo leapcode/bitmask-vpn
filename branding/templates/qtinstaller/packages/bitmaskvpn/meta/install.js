@@ -50,11 +50,6 @@ function Component() {
 
     installer.setDefaultPageVisible(QInstaller.TargetDirectory, false);
 
-    if (installer.isInstaller()) {
-        console.log("Checking for existing installation")
-        component.loaded.connect(this, Component.prototype.installerLoaded);
-    }
-
     // Check whether OS is supported.
     // start installer with -v to see debug output
 
@@ -117,36 +112,19 @@ Component.prototype.createOperations = function ()
     }
 }
 
-Component.prototype.installerLoaded = function () {
-    var appName = installer.value("Name")
-    var targetDir = installer.value("TargetDir")
-    var bundlePath = targetDir + "/" + appName + ".app"
-    var newTool = Dir.toNativeSeparator(bundlePath + "/Contents/Resources/uninstall.app/Contents/MacOS/uninstall")
-    var oldWrapper = targetDir + "/" + appName
-    var oldTool = Dir.toNativeSeparator(oldWrapper + "/uninstall.app/Contents/MacOS/uninstall")
+// These helpers always exit 0, even when file, dir or launchd service is already gone
+function addOSXRemoval(path) {
+    component.addElevatedOperation(
+        "Execute", "{0}", "/bin/sh", "-c",
+        "rm -rf \"$$1\" >/dev/null 2>&1 || true", "sh", path
+    );
+}
 
-    var foundNew = installer.fileExists(bundlePath) && installer.fileExists(newTool)
-    var foundOld = installer.fileExists(oldTool)
-
-    if (foundNew || foundOld) {
-        var result = QMessageBox.warning("uninstallprevious.critical", "Uninstall previous version", "To proceed existing installation needs to be removed. Click OK to remove existing installation.",
-            QMessageBox.Ok | QMessageBox.Cancel);
-        if (result == QMessageBox.Ok) {
-            if (foundNew) {
-                console.log("Running uninstall using maintenance tool at: " + newTool)
-                installer.execute(newTool, ["purge", "-c"]);
-            }
-            if (foundOld) {
-                console.log("Running uninstall using legacy maintenance tool at: " + oldTool)
-                installer.execute(oldTool, ["purge", "-c"]);
-                console.log("Removing legacy wrapper directory: " + oldWrapper)
-                installer.execute("/bin/rm", ["-rf", oldWrapper]);
-            }
-        }
-        if (result == QMessageBox.Cancel) {
-            cancelInstaller("Need to removed existing installation to proceed.");
-        }
-    }
+function addOSXBootout(label) {
+    component.addElevatedOperation(
+        "Execute", "{0}", "/bin/sh", "-c",
+        "/bin/launchctl bootout \"$$1\" >/dev/null 2>&1 || true", "sh", "system/" + label
+    );
 }
 
 function preInstallWindows() {
@@ -209,6 +187,30 @@ function preInstallOSX() {
         "UNDOEXECUTE", "{1}", "pgrep", "bitmask$$", /* $$$$ is escaped: we dont want bitmask app */
         "errormessage=It seems RiseupVPN, CalyxVPN or LibraryVPN are running. Please exit the app before trying to run the uninstaller again."
     );
+
+    var appName = installer.value("Name")
+    var targetDir = installer.value("TargetDir")
+
+    addOSXBootout("se.leap.Helper." + appName)
+    addOSXRemoval("/Library/LaunchDaemons/se.leap.helper." + appName + ".plist")
+    addOSXRemoval(targetDir + "/" + appName + ".app")
+    addOSXRemoval(targetDir + "/" + appName) // legacy wrapper layout
+
+    // Remove the old maintenance tool left by previous installers. The other
+    // Qt IFW leftovers are safe to remove after installation in script.qs
+    var stale = [
+        targetDir + "/uninstall.app",
+        targetDir + "/uninstall.app.new",
+        targetDir + "/uninstall.ini",
+        targetDir + "/uninstall.dat",
+        targetDir + "/uninstall.dat.new",
+        targetDir + "/installer.dat"
+    ]
+    for (var i = 0; i < stale.length; i++) {
+        addOSXRemoval(stale[i])
+    }
+    // Do not remove installerResources here, the new archives are extracted
+    // into it before these operations run
 }
 
 function postInstallOSX() {

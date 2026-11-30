@@ -1,5 +1,8 @@
 function Controller()
 {
+    var appName = installer.value("Name")
+    if (appName)
+        installer.setValue("LogFileName", "/tmp/" + appName + "-installer.log")
     console.log("Controller script called")
 }
 
@@ -23,16 +26,32 @@ Controller.prototype.ReadyForInstallationPageCallback = function() {
 }
 
 Controller.prototype.FinishedPageCallback = function() {
-    if (systemInfo.productType === "macos") {
+    if (systemInfo.productType !== "macos")
+        return
+
+    try {
         var targetDir = installer.value("TargetDir")
         var appName = installer.value("Name")
-        var src = targetDir + "/uninstall.app"
-        var dstDir = targetDir + "/" + appName + ".app/Contents/Resources"
-        var dst = dstDir + "/uninstall.app"
-        if (installer.fileExists(src)) {
-            console.log("Relocating maintenance tool: " + src + " -> " + dst)
-            installer.execute("/bin/mkdir", ["-p", dstDir])
-            installer.execute("/bin/mv", [src, dst])
+        var artifacts = [
+            targetDir + "/uninstall.app",
+            targetDir + "/uninstall.app.new",
+            targetDir + "/uninstall.ini",
+            targetDir + "/uninstall.dat",
+            targetDir + "/uninstall.dat.new",
+            targetDir + "/installer.dat",
+            targetDir + "/components.xml",
+            targetDir + "/network.xml",
+            targetDir + "/installerResources",
+            targetDir + "/InstallationLog.txt",
+            targetDir + "/Licenses",
+            targetDir + "/" + appName // legacy wrapper layout
+        ]
+
+        for (var i = 0; i < artifacts.length; i++) {
+            console.log("Removing Qt IFW artifact: " + artifacts[i])
+            installer.execute("/bin/rm", ["-rf", artifacts[i]])
         }
+    } catch (e) {
+        console.log("macOS installer cleanup failed (ignored): " + e)
     }
 }
