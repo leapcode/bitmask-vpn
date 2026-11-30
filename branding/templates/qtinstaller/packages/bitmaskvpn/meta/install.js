@@ -111,7 +111,6 @@ Component.prototype.createOperations = function ()
             installForAllUsersWindows()
         }
     } else if (systemInfo.productType === "macos") {
-        uninstallOSX();
         postInstallOSX();
     } else {
         postInstallLinux();
@@ -212,24 +211,16 @@ function preInstallOSX() {
     );
 }
 
-function uninstallOSX() {
-    console.log("Pre-installation for OSX: uninstall previous helpers");
-    // TODO use installer filepath??
-    component.addElevatedOperation(
-        "Execute", "{0}",
-        "@TargetDir@/$APPNAME.app/post-install", "-action=uninstall", "-stage=preinstall", "-appname=@ProductName@",
-        "errormessage=There was an error during the pre-installation script, things might be broken. Please report this error and attach /tmp/bitmask-uninstall.log"
-    );
-}
-
 function postInstallOSX() {
     var uid = installer.value("HelperSocketUid")
     var gid = installer.value("HelperSocketGid")
     console.log("Post-installation for OSX");
+    // The install action removes any existing helper first, so it is safe on
+    // first install and when upgrading.
     component.addElevatedOperation(
         "Execute", "{0}",
-        "@TargetDir@/$APPNAME.app/post-install", "-action=post-install", "-appname=@ProductName@", "-socket-uid=" + uid, "-socket-gid=" + gid,
-        "errormessage=There was an error during the post-installation script, things might be broken. Please report this error and attach the /tmp/bitmask-postinstall.log file.",
+        "@TargetDir@/$APPNAME.app/post-install", "-action=install", "-appname=@ProductName@", "-socket-uid=" + uid, "-socket-gid=" + gid,
+        "errormessage=There was an error during the post-installation script, things might be broken. Please report this error and attach the /tmp/$APPNAME-install.log file.",
         "UNDOEXECUTE",
         "@TargetDir@/$APPNAME.app/post-install", "-action=uninstall", "-appname=@ProductName@"
     );

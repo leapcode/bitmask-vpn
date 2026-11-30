@@ -36,8 +36,6 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-const helperSocket = "bitmask-helper.sock"
-
 var (
 	AppName    = "DemoLibVPN"
 	BinaryName = "bitmask"

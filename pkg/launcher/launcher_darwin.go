@@ -27,10 +27,12 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
 
+	"0xacab.org/leap/bitmask-vpn/pkg/config"
 	"0xacab.org/leap/bitmask-vpn/pkg/vpn/bonafide"
 )
 
@@ -41,10 +43,21 @@ type Launcher struct {
 	MngPass    string
 }
 
-const helperSocket = "bitmask-helper.sock"
+func appName() string {
+	exe, err := os.Executable()
+	if err == nil {
+		// <App>.app/Contents/MacOS/<binary>
+		bundle := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(exe))))
+		if strings.HasSuffix(bundle, ".app") {
+			return strings.TrimSuffix(bundle, ".app")
+		}
+	}
+	return config.ProviderConfig.ApplicationName
+}
 
 func getHelperSocketPath() string {
-	return filepath.Join(os.Getenv("HOME"), ".config", "leap", "sockets", helperSocket)
+	return filepath.Join(os.Getenv("HOME"), ".config", "leap", "sockets",
+		config.HelperSocketName(appName()))
 }
 
 func probeHelper() (*http.Client, error) {

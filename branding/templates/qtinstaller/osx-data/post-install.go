@@ -25,7 +25,18 @@ import (
  *  4. while doing the above make sure that existing helper is not running and removed
  */
 const (
-	plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
+	helperName = "bitmask-helper"
+
+	// -action flag values
+	actionInstall   = "install"
+	actionUninstall = "uninstall"
+
+	// listening socket flag values
+	socketUid = "socket-uid"
+	socketGid = "socket-gid"
+)
+
+var plistTemplate = template.Must(template.New("plist").Parse(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -56,160 +67,141 @@ const (
         <string>{{.Gid}}</string>
     </array>
 </dict>
-</plist>`
+</plist>`))
 
-	helperName = "bitmask-helper"
-
-	// -action flag values
-	actionPostInstall = "post-install"
-	actionUninstall   = "uninstall"
-
-	// -stage flag values
-	stagePre       = "preinstall"
-	stageUninstall = "uninstall"
-
-	// listening socket flag values
-	socketUid = "socket-uid"
-	socketGid = "socket-gid"
-)
-
-var (
-	curdir = func() string {
-		execPath, err := os.Executable()
-		if err != nil {
-			log.Printf("error getting executable path: %v", err)
-			return ""
-		}
-		return filepath.Dir(execPath)
-	}()
-
-	// flags
-	installerAction string
-	installerStage  string
-	appName         string
-
-	plistPath          string
-	launchdDaemonLabel string
-
-	uid int
-	gid int
-)
-
-func init() {
-	const (
-		action  = "action"
-		stage   = "stage"
-		appname = "appname"
-	)
-	var usageAction = fmt.Sprintf("the installer actions: %s", strings.Join([]string{actionPostInstall, actionUninstall}, ","))
-	var usageStage = "the installer action stage: preinstall, uninstall"
-	var usageAppName = "name of the application being installed this is used to form the app bundle name by appending .app to it"
-
-	flag.StringVar(&installerAction, action, "", usageAction)
-	flag.StringVar(&installerStage, stage, stageUninstall, usageStage)
-	flag.StringVar(&appName, appname, "", usageAppName)
-
-	flag.IntVar(&uid, socketUid, 0, "Helper unix socket UID")
-	flag.IntVar(&gid, socketGid, 0, "Helper unix socket GID")
-
-	flag.Parse()
+type service struct {
+	label     string
+	plistPath string
+	uid       int
+	gid       int
 }
 
 func main() {
-	if os.Getuid() != 0 {
+	if os.Geteuid() != 0 {
 		log.Fatal("not running as root")
 	}
-	if appName == "" || installerAction == "" {
+
+	action := flag.String("action", "", "install or uninstall")
+	appName := flag.String("appname", "", "name of the application this helper is installed for")
+	uid := flag.Int(socketUid, 0, "Helper unix socket UID")
+	gid := flag.Int(socketGid, 0, "Helper unix socket GID")
+	flag.Parse()
+
+	if *appName == "" || *action == "" {
 		log.Fatal("-action and -appname flags cannot be empty")
 	}
+	if *appName == "." || *appName == ".." || strings.ContainsAny(*appName, `/\`) {
+		log.Fatalf("invalid -appname %q", *appName)
+	}
 
-	plistPath = fmt.Sprintf("/Library/LaunchDaemons/se.leap.helper.%s.plist", appName)
-	launchdDaemonLabel = fmt.Sprintf("se.leap.Helper.%s", appName)
+	logFile := filepath.Join("/tmp", fmt.Sprintf("%s-%s.log", *appName, *action))
+	if err := setupLogFile(logFile); err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("running action: %s", *action)
 
-	switch installerAction {
-	case actionPostInstall:
-		if err := setupLogFile(filepath.Join("/tmp", "bitmask-postinstall.log")); err != nil {
-			log.Fatal(err)
-		}
-		log.Println("running action: post-install")
-		if appBundlePath() == "" {
-			log.Fatal("could not find path to .app bundle")
-		}
-		err := postInstall()
-		if err != nil {
-			log.Fatal(err)
-		}
+	s := service{
+		label:     "se.leap.Helper." + *appName,
+		plistPath: filepath.Join("/Library/LaunchDaemons", "se.leap.helper."+*appName+".plist"),
+		uid:       *uid,
+		gid:       *gid,
+	}
+
+	var err error
+	switch *action {
+	case actionInstall:
+		err = s.install()
 	case actionUninstall:
-		log.Println("running action: uninstall")
-		uninstall(installerStage)
+		err = s.uninstall()
 	default:
-		log.Fatalf("unknown command supplied: %s", installerAction)
+		err = fmt.Errorf("unknown action supplied: %s", *action)
+	}
+	if err != nil {
+		log.Fatal(err)
 	}
 }
 
-func appBundlePath() string {
-	if _, err := os.Stat(filepath.Join(curdir, "Contents")); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			log.Printf("unable to find the app bundle path: %v", err)
-			return ""
-		}
-	}
-	return curdir
-}
-
-func setupLogFile(logFile string) error {
-	f, err := os.Create(logFile)
+func (s service) install() error {
+	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	w := io.MultiWriter(os.Stdout, f)
-	log.SetOutput(w)
+	appDir := filepath.Dir(exe)
+	if _, err := os.Stat(filepath.Join(appDir, "Contents")); err != nil {
+		return fmt.Errorf("could not find path to .app bundle: %w", err)
+	}
+
+	// clean up first so we start from clean state always
+	if err := s.remove(); err != nil {
+		return err
+	}
+
+	paths := []string{
+		filepath.Join(appDir, helperName),
+		filepath.Join(appDir, "helper"),
+	}
+
+	for _, path := range paths {
+		if err := os.Chown(path, 0, 0); err != nil {
+			return fmt.Errorf("changing ownership of %s: %w", path, err)
+		}
+	}
+
+	if err := createSocketDir(s.uid, s.gid); err != nil {
+		return fmt.Errorf("creating sockets dir: %w", err)
+	}
+
+	plist, err := s.renderPlist(appDir)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(s.plistPath, plist, 0644); err != nil {
+		return fmt.Errorf("writing plist file %s: %w", s.plistPath, err)
+	}
+	if err := launchctl("bootstrap", "system", s.plistPath); err != nil {
+		return fmt.Errorf("loading launchd daemon: %w", err)
+	}
 	return nil
 }
 
-func postInstall() error {
-	if isHelperRunning() {
-		if err := unloadHelperPlist(); err != nil {
-			log.Println(err)
-		}
+func (s service) uninstall() error {
+	return s.remove()
+}
+
+func (s service) remove() error {
+	if err := launchctl("bootout", "system/"+s.label); err != nil {
+		log.Printf("helper %s is not loaded: %v", s.label, err)
+	}
+	if err := os.Remove(s.plistPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("removing helper plist: %w", err)
+	}
+	return nil
+}
+
+func (s service) renderPlist(appDir string) ([]byte, error) {
+	data := struct {
+		Path  string
+		Label string
+		Uid   int
+		Gid   int
+	}{
+		Path:  appDir,
+		Label: s.label,
+		Uid:   s.uid,
+		Gid:   s.gid,
 	}
 
-	log.Println("Changing ownership of 'bitmask-helper'")
-	// change ownership of bitmask-helper to root
-	if err := os.Chown(filepath.Join(appBundlePath(), helperName), 0, 0); err != nil {
-		log.Println("error while changing ownership of 'bitmask-helper': ", err)
+	var buf bytes.Buffer
+	if err := plistTemplate.Execute(&buf, data); err != nil {
+		return nil, err
 	}
-	// copy launchd plist file to target location /Library/LaunchDaemons
-	log.Println("Generate plist file for helper launchd daemon")
-	plist, err := generatePlist()
+	return buf.Bytes(), nil
+}
+
+func launchctl(args ...string) error {
+	out, err := exec.Command("launchctl", args...).CombinedOutput()
 	if err != nil {
-		return err
-	}
-	log.Println(plist)
-	log.Println("Writing plist content to file")
-	fout, err := os.OpenFile(plistPath, os.O_CREATE|os.O_RDWR, 0644)
-	if err != nil {
-		return err
-	}
-	if n, err := io.WriteString(fout, plist); n < len(plist) || err != nil {
-		return fmt.Errorf("failed writing the plist file: %s: %v", fout.Name(), err)
-	}
-
-	log.Println("Creating sockets dir for the helper unix socket")
-	if err := createSocketDir(); err != nil {
-		log.Println("error while creating sockets dir: ", err)
-	}
-
-	// load the plist file onto launchd
-	log.Println("Loading plist file")
-	if err := loadHelperPlist(plistPath); err != nil {
-		log.Printf("error while loading launchd daemon: %s: %v\n", plistPath, err)
-	}
-
-	// change ownership of 'helper' dir
-	log.Println("Changing ownership of 'helper' dir")
-	if err := os.Chown(filepath.Join(appBundlePath(), "helper"), 0, 0); err != nil {
-		log.Println("error while changing ownership of dir 'helper': ", err)
+		return fmt.Errorf("launchctl %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -217,7 +209,7 @@ func postInstall() error {
 // createSocketDir creates the leap config dir and the sockets dir inside the
 // home of the user the helper is installed for, so that the helper can put its
 // unix socket there.
-func createSocketDir() error {
+func createSocketDir(uid, gid int) error {
 	u, err := user.LookupId(strconv.Itoa(uid))
 	if err != nil {
 		return err
@@ -235,92 +227,11 @@ func createSocketDir() error {
 	return nil
 }
 
-func uninstall(stage string) {
-	switch stage {
-	case stagePre, stageUninstall:
-		if err := setupLogFile(filepath.Join("/tmp", fmt.Sprintf("bitmask-%s.log", stage))); err != nil {
-			log.Fatal(err)
-		}
-		if appBundlePath() == "" {
-			log.Fatal("could not find path to .app bundle")
-		}
-	default:
-		log.Fatal("unknow stage for uninstall: ", stage)
-	}
-
-	if isHelperRunning() {
-		if err := unloadHelperPlist(); err != nil {
-			log.Println("error while unloading launchd daemon: ", err)
-		}
-	}
-
-	if err := os.Remove(plistPath); err != nil {
-		log.Println("error while removing helper plist: ", err)
-	}
-}
-
-func isHelperRunning() bool {
-	cmd := exec.Command("ps", "-ceAo", "command")
-	out, err := cmd.Output()
-	if err != nil {
-		log.Println(err)
-		return false
-	}
-	processes := strings.Split(string(out), "\n")
-	for _, proc := range processes {
-		if strings.TrimSpace(proc) == "bitmask-helper" {
-			return true
-		}
-	}
-	return false
-}
-
-func loadHelperPlist(plistPath string) error {
-	cmd := exec.Command("launchctl", "load", plistPath)
-	_, err := cmd.Output()
+func setupLogFile(logFile string) error {
+	f, err := os.Create(logFile)
 	if err != nil {
 		return err
 	}
+	log.SetOutput(io.MultiWriter(os.Stdout, f))
 	return nil
-}
-
-func unloadHelperPlist() error {
-	cmd := exec.Command("launchctl", "unload", plistPath)
-	_, err := cmd.Output()
-	if err != nil {
-		return err
-	}
-	cmd = exec.Command("launchctl", "remove", launchdDaemonLabel)
-	_, _ = cmd.Output()
-	cmd = exec.Command("pkill", "-9", helperName)
-	_, err = cmd.Output()
-	return err
-}
-
-func generatePlist() (string, error) {
-
-	appPath := struct {
-		Path  string
-		Label string
-		Uid   int
-		Gid   int
-	}{
-		Path:  appBundlePath(),
-		Label: launchdDaemonLabel,
-		Uid:   uid,
-		Gid:   gid,
-	}
-
-	t, err := template.New("plist").Parse(plistTemplate)
-	if err != nil {
-		return "", err
-	}
-
-	plistContent := &bytes.Buffer{}
-	err = t.Execute(plistContent, appPath)
-	if err != nil {
-		return "", err
-	}
-
-	return plistContent.String(), nil
 }

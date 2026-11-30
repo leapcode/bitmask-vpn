@@ -13,6 +13,8 @@ import (
 	"strconv"
 
 	"github.com/rs/zerolog/log"
+
+	"0xacab.org/leap/bitmask-vpn/pkg/config"
 )
 
 // socketDir returns the path to the sockets dir, inside the home of the user
@@ -57,7 +59,7 @@ func runServer(socketUID, socketGID int) {
 			Msg("unable to change owner of socket dir")
 	}
 
-	socketPath := filepath.Join(dir, helperSocket)
+	socketPath := filepath.Join(dir, config.HelperSocketName(AppName))
 	if err := os.Remove(socketPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		log.Warn().
 			Err(err).
