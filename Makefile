@@ -193,7 +193,15 @@ ifeq ($(PLATFORM), darwin)
 	@echo "VERSION: ${VERSION}"
 	@echo "EXTRA_GO_LDFLAGS: ${EXTRA_GO_LDFLAGS}"
 	@mkdir -p build/bin/${PLATFORM}
-	@go build -o build/bin/${PLATFORM}/bitmask-helper -ldflags "-X main.AppName=${APPNAME} -X main.Version=${VERSION} ${EXTRA_GO_LDFLAGS}" ./cmd/bitmask-helper/
+	@for a in arm64 amd64; do \
+		if [ "$$a" = "amd64" ]; then MACARCH=x86_64; else MACARCH=arm64; fi; \
+		CGO_ENABLED=1 GOOS=darwin GOARCH=$$a CC="clang -arch $$MACARCH" \
+			CGO_CFLAGS="-arch $$MACARCH -mmacosx-version-min=12" \
+			CGO_LDFLAGS="-arch $$MACARCH -mmacosx-version-min=12" \
+			go build -o build/bin/${PLATFORM}/bitmask-helper-$$a -ldflags "-X main.AppName=${APPNAME} -X main.Version=${VERSION} ${EXTRA_GO_LDFLAGS}" ./cmd/bitmask-helper/; \
+	done
+	@lipo -create -output build/bin/${PLATFORM}/bitmask-helper build/bin/${PLATFORM}/bitmask-helper-arm64 build/bin/${PLATFORM}/bitmask-helper-amd64
+	@rm build/bin/${PLATFORM}/bitmask-helper-arm64 build/bin/${PLATFORM}/bitmask-helper-amd64
 	@echo "===========BUILDER HELPER============="
 endif
 
@@ -231,7 +239,15 @@ ifeq (${PLATFORM}, darwin)
 	@cp "${TEMPLATES}/osx/bitmask.pf.conf" ${INST_DATA}helper/bitmask.pf.conf
 	@cp "${TEMPLATES}/osx/client.up.sh" ${INST_DATA}/
 	@cp "${TEMPLATES}/osx/client.down.sh" ${INST_DATA}/
-	@go build -ldflags='-w -s' -o "${INST_DATA}/post-install" "${TEMPLATES}/qtinstaller/osx-data/post-install.go"
+	@for a in arm64 amd64; do \
+		if [ "$$a" = "amd64" ]; then MACARCH=x86_64; else MACARCH=arm64; fi; \
+		CGO_ENABLED=1 GOOS=darwin GOARCH=$$a CC="clang -arch $$MACARCH" \
+			CGO_CFLAGS="-arch $$MACARCH -mmacosx-version-min=12" \
+			CGO_LDFLAGS="-arch $$MACARCH -mmacosx-version-min=12" \
+			go build -ldflags='-w -s' -o "${INST_DATA}/post-install-$$a" "${TEMPLATES}/qtinstaller/osx-data/post-install.go"; \
+	done
+	@lipo -create -output "${INST_DATA}/post-install" "${INST_DATA}/post-install-arm64" "${INST_DATA}/post-install-amd64"
+	@rm "${INST_DATA}/post-install-arm64" "${INST_DATA}/post-install-amd64"
 	@[ -f $(OPENVPN_BIN) ] && echo "OpenVPN already built at" $(OPENVPN_BIN) || ./branding/thirdparty/openvpn/build_openvpn.sh
 	@cp $(OPENVPN_BIN) ${INST_DATA}/openvpn.leap
 	@cp build/bin/${PLATFORM}/bitmask-helper ${INST_DATA}/

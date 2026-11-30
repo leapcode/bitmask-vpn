@@ -73,7 +73,26 @@ function buildGoLib {
         CGO_LDFLAGS="-g -O2 -mmacosx-version-min=$OSX_TARGET"
     fi
 
-    if [ "$XBUILD" == "no" ]
+    if [ "$XBUILD" == "no" ] && [ "$PLATFORM" == "Darwin" ]
+    then
+        # build one archive per arch and merge into a universal one
+        echo "[+] Building Go library (universal: arm64 + amd64)"
+        for GOARCH_ in arm64 amd64
+        do
+            # go calls the intel arch amd64, apple clang calls it x86_64
+            if [ "$GOARCH_" == "amd64" ]; then MACARCH=x86_64; else MACARCH=arm64; fi
+            CGO_ENABLED=1 GOOS=darwin GOARCH=$GOARCH_ \
+            CC="clang -arch $MACARCH" \
+            CGO_CFLAGS="-g -O2 -mmacosx-version-min=$OSX_TARGET -arch $MACARCH" \
+            CGO_LDFLAGS="-g -O2 -mmacosx-version-min=$OSX_TARGET -arch $MACARCH" \
+            go build -buildmode=c-archive \
+                -ldflags="${LDFLAGS_VER} -extar=$AR -extld=$LD -extldflags=$LDFLAGS" \
+                -o lib/libgoshim-$GOARCH_.a $SOURCE_GOLIB
+        done
+        lipo -create -output $TARGET_GOLIB lib/libgoshim-arm64.a lib/libgoshim-amd64.a
+        rm lib/libgoshim-arm64.a lib/libgoshim-amd64.a
+    fi
+    if [ "$XBUILD" == "no" ] && [ "$PLATFORM" != "Darwin" ]
     then
         echo "[+] Building Go library with standard Go compiler"
         CGO_ENABLED=1 GOOS=$GOOS CC=$CC CGO_CFLAGS=$CGO_CFLAGS CGO_LDFLAGS=$CGO_LDFLAGS go build -buildmode=c-archive \

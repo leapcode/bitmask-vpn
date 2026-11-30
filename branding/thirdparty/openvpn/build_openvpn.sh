@@ -3,7 +3,7 @@
 #############################################################################
 # Builds OpenVPN statically against mbedtls (aka polarssl).
 # Requirements:  cmake
-# Output: ~/openvpn_build/sbin/openvpn-x.y.z
+# Output: ~/openvpn_build/sbin/openvpn-x.y.z (universal: x86_64 + arm64 on macOS)
 # License: GPLv3 or later
 #############################################################################
 
@@ -29,7 +29,12 @@ elif [[ "$unamestr" == 'Darwin' ]]; then
    platform='osx'
 fi
 
-BUILDDIR="openvpn_build"
+# capture the absolute path before we cd: the Makefile calls this script
+# with a relative path, and the universal build below re-execs it.
+SCRIPT_PATH="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+BUILDDIR="${BUILDDIR:-openvpn_build}"
+# ARCH: "universal" (default, macOS only) | arm64 | x86_64
+ARCH="${ARCH:-universal}"
 mkdir -p ~/$BUILDDIR && cd ~/$BUILDDIR
 
 BASE=`pwd`
@@ -49,6 +54,15 @@ CFLAGS="-D_FORTIFY_SOURCE=2 -O1 -Wformat -Wformat-security -fstack-protector -fP
 CXXFLAGS=$CFLAGS
 CONFIGURE="./configure --prefix=/install"
 MAKE="make -j4"
+
+if [[ "$platform" == 'osx' && "$ARCH" != "universal" ]]; then
+    CC="clang -arch $ARCH"
+    CXX="clang++ -arch $ARCH"
+    export CC CXX
+    CFLAGS="$CFLAGS -arch $ARCH"
+    CXXFLAGS="$CXXFLAGS -arch $ARCH"
+    LDFLAGS="$LDFLAGS -arch $ARCH"
+fi
 
 
 ######## ####################################################################
@@ -131,20 +145,17 @@ function build_openssl()
 	fi
 
 	local openssl_target_platform=""
-	case "$(uname -m)" in
-		"x86_64")
-			openssl_target_platform="darwin64-x86_64-cc"
-			if [ "$(uname)" == "Linux" ]; then
-				openssl_target_platform="linux-x86_64"
-			fi
-			;;
-		"arm64")
-			openssl_target_platform="darwin64-arm64-cc"
-			if [ "$(uname)" == "Linux" ]; then
-				openssl_target_platform="linux64-aarch64"
-			fi
-			;;
-	esac
+	if [[ "$platform" == 'osx' ]]; then
+		case "$ARCH" in
+			"x86_64") openssl_target_platform="darwin64-x86_64-cc" ;;
+			"arm64")  openssl_target_platform="darwin64-arm64-cc" ;;
+		esac
+	else
+		case "$(uname -m)" in
+			"x86_64") openssl_target_platform="linux-x86_64" ;;
+			"arm64"|"aarch64") openssl_target_platform="linux64-aarch64" ;;
+		esac
+	fi
 
 	tar zxvf openssl-$OPENSSL.tar.gz
 	cd openssl-$OPENSSL
@@ -277,13 +288,30 @@ function build_all()
 	#build_openvpn_mbedtls
 }
 
+function build_universal()
+{
+    # re-exec ourselves once per arch in an isolated build dir,
+    # then merge both binaries into one universal openvpn.
+    for a in arm64 x86_64; do
+      ARCH=$a BUILDDIR="${BUILDDIR}-$a" bash "$SCRIPT_PATH"
+    done
+    mkdir -p ~/$BUILDDIR/sbin
+    lipo -create -output ~/$BUILDDIR/sbin/$OPENVPN \
+      ~/${BUILDDIR}-arm64/sbin/$OPENVPN \
+      ~/${BUILDDIR}-x86_64/sbin/$OPENVPN
+}
+
 function main()
 {
     if [[ $platform == 'linux' ]]; then
       build_all
     fi
     if [[ $platform == 'osx' ]]; then
-      build_all
+      if [ "$ARCH" == "universal" ]; then
+        build_universal
+      else
+        build_all
+      fi
     fi
 }
 

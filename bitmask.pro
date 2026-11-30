@@ -47,6 +47,8 @@ ICON = $$VENDOR_PATH/icon.png
 macx {
     ICON = $$VENDOR_PATH/assets/icon.icns
     LIBS += -framework Security -framework CoreFoundation -lresolv
+    # apple clang cross-compiles both slices, no matter the host arch
+    QMAKE_APPLE_DEVICE_ARCHS = x86_64 arm64
 }
 win32 {
     RC_ICONS = $$VENDOR_PATH/assets/icon.ico
