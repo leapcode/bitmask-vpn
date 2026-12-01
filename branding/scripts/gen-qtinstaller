@@ -78,6 +78,7 @@ def generateConfig(data, platform, outDir):
 
 def generatePackageMetadata(data, platform, outDir):
     appname = 'applicationName'
+    componentName = data[appname]
     templateData = {
         'APPNAME': data[appname],
         'BINNAME': data['binaryName'],
@@ -95,13 +96,13 @@ def generatePackageMetadata(data, platform, outDir):
     templateData['APPNAME_PLATFORM'] = p
 
     renderTemplate(
-         templatePath='../templates/qtinstaller/packages/bitmaskvpn/meta/package.xml',
-         outPath=os.path.join(outDir, 'packages/bitmaskvpn/meta/package.xml'),
+         templatePath='../templates/qtinstaller/packages/component/meta/package.xml',
+         outPath=os.path.join(outDir, 'packages', componentName, 'meta/package.xml'),
          data=templateData)
 
     renderTemplate(
-         templatePath='../templates/qtinstaller/packages/bitmaskvpn/meta/install.js',
-         outPath=os.path.join(outDir, 'packages/bitmaskvpn/meta/install.js'),
+         templatePath='../templates/qtinstaller/packages/component/meta/install.js',
+         outPath=os.path.join(outDir, 'packages', componentName, 'meta/install.js'),
          data=templateData)
 
 def renderTemplate(templatePath=None, outPath=None, data=None):

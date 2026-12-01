@@ -39,7 +39,7 @@ build_macos:
     - make installer
     # verify arches/universal build
     - |
-      app=$(echo build/installer/packages/bitmaskvpn/data/*.app)
+      app=$(echo build/installer/packages/*/data/*.app)
       for f in $(find build/qt/release -path '*/Contents/MacOS/*' -type f) \
                $app/openvpn.leap $app/bitmask-helper $app/post-install; do
         echo "$f: $(lipo -archs "$f")"

@@ -12,6 +12,7 @@ LRELEASE ?= lrelease
 SKIP_CACHECK ?= no
 VENDOR_PATH ?= providers
 APPNAME ?= $(shell VENDOR_PATH=${VENDOR_PATH} PROVIDER=${PROVIDER} branding/scripts/getparam appname | tail -n 1)
+COMPONENT_NAME ?= $(APPNAME)
 TARGET ?= $(shell VENDOR_PATH=${VENDOR_PATH} PROVIDER=${PROVIDER} branding/scripts/getparam binname | tail -n 1)
 # Use PROVIDERS for multi-provider, PROVIDER for single.
 PROVIDER ?= $(shell grep ^'provider =' ${VENDOR_PATH}/vendor.conf | cut -d '=' -f 2 | cut -d ',' -f 1 | tr -d "[:space:]")
@@ -66,10 +67,10 @@ OSX_CERT="Apple Distribution: LEAP Encryption Access Project"
 MACDEPLOYQT_OPTS = -appstore-compliant -always-overwrite -codesign="${OSX_CERT}"
 
 ifeq ($(PLATFORM), darwin)
-INST_ROOT =${INSTALLER}/packages/bitmaskvpn/data/
+INST_ROOT =${INSTALLER}/packages/$(COMPONENT_NAME)/data/
 INST_DATA = ${INST_ROOT}/${APPNAME}.app/
 else
-INST_DATA = ${INSTALLER}/packages/bitmaskvpn/data/
+INST_DATA = ${INSTALLER}/packages/$(COMPONENT_NAME)/data/
 endif
 
 SCRIPTS = branding/scripts
@@ -225,9 +226,11 @@ endif
 endif
 
 installer: check_qtifw checksign
+	@rm -rf ${INSTALLER}/packages
+	@mkdir -p ${INSTALLER}/packages/${COMPONENT_NAME}
+	@cp -r ${TEMPLATES}/qtinstaller/packages/component/. ${INSTALLER}/packages/${COMPONENT_NAME}/
+	@cp LICENSE ${INSTALLER}/packages/${COMPONENT_NAME}/meta/LICENSE.txt
 	@mkdir -p ${INST_DATA}
-	@cp -r ${TEMPLATES}/qtinstaller/packages ${INSTALLER}
-	@cp LICENSE ${INSTALLER}/packages/bitmaskvpn/meta/LICENSE.txt
 	@cp -r ${TEMPLATES}/qtinstaller/installer.pro ${INSTALLER}
 	@cp -r ${TEMPLATES}/qtinstaller/config ${INSTALLER}
 	@cp ${VENDOR_PATH}/assets/icon.ico ${INSTALLER}/config/installer-icon.ico

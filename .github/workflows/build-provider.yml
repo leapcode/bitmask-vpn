@@ -172,7 +172,7 @@ jobs:
           set -e
           # QTIFW ships no universal installer base, so the installer stays x86_64;
           # everything it installs must run on both architectures.
-          app=$(echo build/installer/packages/bitmaskvpn/data/*.app)
+          app=$(echo build/installer/packages/*/data/*.app)
           for f in "$app/Contents/MacOS/"* "$app/bitmask-helper" "$app/post-install" "$app/openvpn.leap" \
                    "$app/Contents/Frameworks/QtCore.framework/QtCore"; do
             echo "$f: $(lipo -archs "$f")"
