@@ -112,18 +112,46 @@ Component.prototype.createOperations = function ()
     }
 }
 
-// These helpers always exit 0, even when file, dir or launchd service is already gone
+Component.prototype.beginInstallation = function ()
+{
+    if (systemInfo.productType !== "macos")
+        return
+
+    var targetDir = installer.value("TargetDir")
+    var appName = installer.value("Name")
+    var existing = [
+        targetDir + "/" + appName + ".app",
+        targetDir + "/" + appName // legacy wrapper layout
+    ]
+
+    var found = false
+    for (var i = 0; i < existing.length; i++) {
+        if (installer.fileExists(existing[i]))
+            found = true
+    }
+    if (!found)
+        return
+
+    var result = QMessageBox.warning(
+        "removeExistingApp.warning",
+        "Existing installation found",
+        "An existing " + appName + " installation will be removed before installing this version. Continue?",
+        QMessageBox.Ok | QMessageBox.Cancel)
+
+    if (result !== QMessageBox.Ok) {
+        installer.setCanceled()
+        throw new Error("Installation canceled by user")
+    }
+
+    for (var i = 0; i < existing.length; i++)
+        installer.execute("/bin/rm", ["-rf", existing[i]])
+}
+
+// This helper always exits 0, even when the file or dir is already gone
 function addOSXRemoval(path) {
     component.addElevatedOperation(
         "Execute", "{0}", "/bin/sh", "-c",
         "rm -rf \"$$1\" >/dev/null 2>&1 || true", "sh", path
-    );
-}
-
-function addOSXBootout(label) {
-    component.addElevatedOperation(
-        "Execute", "{0}", "/bin/sh", "-c",
-        "/bin/launchctl bootout \"$$1\" >/dev/null 2>&1 || true", "sh", "system/" + label
     );
 }
 
@@ -188,13 +216,7 @@ function preInstallOSX() {
         "errormessage=It seems RiseupVPN, CalyxVPN or LibraryVPN are running. Please exit the app before trying to run the uninstaller again."
     );
 
-    var appName = installer.value("Name")
     var targetDir = installer.value("TargetDir")
-
-    addOSXBootout("se.leap.Helper." + appName)
-    addOSXRemoval("/Library/LaunchDaemons/se.leap.helper." + appName + ".plist")
-    addOSXRemoval(targetDir + "/" + appName + ".app")
-    addOSXRemoval(targetDir + "/" + appName) // legacy wrapper layout
 
     // Remove the old maintenance tool left by previous installers. The other
     // Qt IFW leftovers are safe to remove after installation in script.qs
