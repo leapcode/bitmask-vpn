@@ -16,12 +16,8 @@ OS_CONFIG = {
     <!-- osx -->
     <TargetDir>/Applications</TargetDir>
     <StartMenuDir>$APPNAME.app</StartMenuDir>
-    <RunProgram>open</RunProgram>
+    <RunProgram>@TargetDir@/$APPNAME.app/Contents/MacOS/$BINNAME</RunProgram>
     <RunProgramDescription>Start $APPNAME now!</RunProgramDescription>
-      <RunProgramArguments>
-        <Argument>@TargetDir@/$APPNAME.app</Argument>
-      </RunProgramArguments>
-
     <WizardStyle>mac</WizardStyle>
     <!-- end osx -->
 """,
