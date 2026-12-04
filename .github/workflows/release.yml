@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - '[0-9]*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  bitmask:
+    uses: ./.github/workflows/build-provider.yml
+    with:
+      providers: riseup,coopvpn
+      app_name: Bitmask
+      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}
+  riseup:
+    uses: ./.github/workflows/build-provider.yml
+    with:
+      provider: riseup
+      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}
+  release:
+    needs: [bitmask, riseup]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download installers
+        uses: actions/download-artifact@v7
+        with:
+          pattern: '*-installer'
+          path: dist
+          merge-multiple: true
+
+      - name: Rename installers
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          mv dist/Bitmask-installer-*.exe "dist/Bitmask-${TAG}-windows-installer.exe"
+          mv dist/RiseupVPN-installer-*.exe "dist/RiseupVPN-${TAG}-windows-installer.exe"
+          mv dist/bitmask-macos-installer.zip "dist/Bitmask-${TAG}-macos-installer.zip"
+          mv dist/riseup-macos-installer.zip "dist/RiseupVPN-${TAG}-macos-installer.zip"
+          ls -l dist
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          WARNING='> [!WARNING]
+          > These builds are **unsigned** and intended for testing only.
+          > They are not the official releases. Official builds are available at https://riseup.net/vpn and https://bitmask.net.'
+
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" dist/* --repo "$REPO" \
+              --verify-tag \
+              --title "$TAG" \
+              --generate-notes \
+              --prerelease \
+              --latest=false \
+              --notes "$WARNING"
+          fi
