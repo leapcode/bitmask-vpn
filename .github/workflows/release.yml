@@ -19,6 +19,7 @@ jobs:
   bitmask:
     uses: ./.github/workflows/build-provider.yml
     with:
+      provider: bitmask
       providers: riseup,coopvpn
       app_name: Bitmask
       ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}
