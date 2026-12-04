@@ -314,6 +314,11 @@ int main(int argc, char **argv) {
     translator.load(QLocale(locale), QLatin1String("main"), QLatin1String("_"), QLatin1String(":/i18n"));
     app.installTranslator(&translator);
 
+    /* QML is ahead-of-time compiled. Disable the runtime qmlc disk cache: for
+       qrc resources Qt validates it against the executable timestamp, which is
+       not reliable on Windows and can load a stale MainView after an update. */
+    qputenv("QML_DISK_CACHE", "aot");
+
     QQmlApplicationEngine engine;
     QQmlContext *ctx = engine.rootContext();
 
