@@ -290,19 +290,19 @@ StateGroup {
         switch (st) {
         case "off":
             //: %1 -> application name
-            return ctx ? qsTr("%1 off").arg(ctx.appName) : qsTr("off");
+            return qsTr("%1 off").arg(appName);
         case "on":
             //: %1 -> application name
-            return qsTr("%1 on").arg(ctx.appName);
+            return qsTr("%1 on").arg(appName);
         case "connecting":
             //: %1 -> application name
-            return qsTr("Connecting to %1").arg(ctx.appName);
+            return qsTr("Connecting to %1").arg(appName);
         case "stopping":
             //: %1 -> application name
-            return qsTr("Stopping %1").arg(ctx.appName);
+            return qsTr("Stopping %1").arg(appName);
         case "failed":
             //: %1 -> application name
-            return qsTr("%1 blocking internet").arg(ctx.appName); // TODO failed is not handled yet
+            return qsTr("%1 blocking internet").arg(appName); // TODO failed is not handled yet
         }
     }
 

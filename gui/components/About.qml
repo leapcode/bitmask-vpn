@@ -70,7 +70,7 @@ ThemedPage {
     } // end rectangle
 
     function getText() {
-        var _name = ctx ? ctx.appName : "vpn"
+        var _name = appName
         var _provider = ctx ? ctx.providerDisplayName : "unknown"
         var _donateURL = ctx ? ctx.donateURL : ""
         var _tosURL = ctx ? ctx.tosURL : "…"
@@ -95,7 +95,7 @@ ThemedPage {
     }
 
     function getVersion() {
-        var _name = ctx ? ctx.appName : "vpn"
+        var _name = appName
         var _ver = ctx ? ctx.version : "unknown"
         //: screenshot https://0xacab.org/leap/bitmask-vpn/-/blob/main/docs/screenshots/about.png
         //: %1 -> application name

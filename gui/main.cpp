@@ -337,6 +337,7 @@ int main(int argc, char **argv) {
 
     /* set the json model, load providers.json */
     ctx->setContextProperty("jsonModel", model);
+    ctx->setContextProperty("appName", appName);
     ctx->setContextProperty("desktop", desktop);
     // we're relying on the binary name, for now, to switch themes
     ctx->setContextProperty("flavor", QString::fromStdString(argv[0]));

@@ -50,7 +50,7 @@ Page {
     }
 
     property bool showSwitchProvider: (ctx && ctx.providers && ctx.providers.length > 1)
-                                     || (ctx && ctx.appName === "Bitmask")
+                                     || appName === "Bitmask"
 
     property var navItems: {
         var items = [
