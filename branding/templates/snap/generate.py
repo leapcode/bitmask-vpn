@@ -10,38 +10,39 @@ import os
 from string import Template
 
 
-TEMPLATE = 'snapcraft-template.yaml'
-SNAPCRAFT = 'snapcraft.yaml'
-
 here = os.path.split(os.path.realpath(__file__))[0]
-data = json.load(open(os.path.join(here, 'data.json')))
+data_path = os.path.join(here, 'data.json')
+data = json.load(open(data_path))
 
 binaryName = data['binaryName']
 
-DESKTOP_TEMPLATE = 'local/app.desktop'
-DESKTOP = 'local/{}.desktop'.format(binaryName)
+TEMPLATE = os.path.join(here, 'snapcraft-template.yaml')
+SNAPCRAFT = os.path.join(here, 'snapcraft.yaml')
 
-POLKIT_TEMPLATE = 'local/pre/se.leap.bitmask.snap.policy'
-POLKIT_FILE = 'se.leap.bitmask.{}.policy'.format(binaryName)
-POLKIT = 'local/pre/' + POLKIT_FILE
+DESKTOP_TEMPLATE = os.path.join(here, 'local', 'app.desktop')
+DESKTOP = os.path.join(here, 'gui', 'launcher.desktop')
 
-template = Template(open(TEMPLATE).read())
-with open(SNAPCRAFT, 'w') as output:
-    output.write(template.safe_substitute(data))
+POLKIT = os.path.join(
+    here, 'local', 'polkit', 'se.leap.bitmask.{}.policy'.format(binaryName))
 
-template = Template(open(DESKTOP_TEMPLATE).read())
-with open(DESKTOP, 'w') as output:
-    output.write(template.safe_substitute(data))
+
+def render(template_path, output_path):
+    template = Template(open(template_path).read())
+    with open(output_path, 'w') as output:
+        output.write(template.safe_substitute(data))
+
+
+os.makedirs(os.path.dirname(DESKTOP), exist_ok=True)
+os.makedirs(os.path.dirname(POLKIT), exist_ok=True)
+
+render(TEMPLATE, SNAPCRAFT)
+render(DESKTOP_TEMPLATE, DESKTOP)
+render(POLKIT, POLKIT)
+
 os.remove(DESKTOP_TEMPLATE)
-
-template = Template(open(POLKIT_TEMPLATE).read())
-with open(POLKIT, 'w') as output:
-    output.write(template.safe_substitute(data))
-os.remove(POLKIT_TEMPLATE)
-
-os.putenv('POLKIT_FILE', POLKIT_FILE)
-os.putenv('APP_NAME', binaryName)
-os.system('cd local/pre && ./pack_installers')
+os.remove(TEMPLATE)
+os.remove(data_path)
+os.remove(os.path.realpath(__file__))
 
 print("[+] Snapcraft spec written to {path}".format(
     path=os.path.abspath(SNAPCRAFT)))

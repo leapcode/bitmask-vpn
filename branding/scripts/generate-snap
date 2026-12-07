@@ -35,4 +35,24 @@ if __name__ == "__main__":
     outputf = sys.argv[1]
 
     data['version'] = VERSION
+    data['applicationName'] = os.environ.get('APPNAME') or data['applicationName']
+    data['binaryName'] = os.environ.get('TARGET') or data['binaryName']
+
+    # The Makefile refuses to run with both PROVIDER and PROVIDERS set.
+    # Multi-provider builds only need PROVIDERS (plus an optional default);
+    # single-provider builds only need PROVIDER.
+    providers = (os.environ.get('PROVIDERS') or '').strip()
+    if providers:
+        data['providerEnv'] = ''
+        data['providersEnv'] = '      - PROVIDERS: {}\n'.format(providers)
+    else:
+        data['providerEnv'] = '      - PROVIDER: {}\n'.format(provider)
+        data['providersEnv'] = ''
+
+    if os.environ.get('DEFAULT_PROVIDER') is None:
+        data['defaultProviderEnv'] = ''
+    else:
+        data['defaultProviderEnv'] = '      - DEFAULT_PROVIDER: "{}"\n'.format(
+            os.environ['DEFAULT_PROVIDER'])
+
     writeOutput(data, outputf)

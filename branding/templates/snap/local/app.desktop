@@ -2,14 +2,11 @@
 Version=1.0
 Type=Application
 Name=${applicationName}
-Comment=Anonymous VPN
-Comment[es]=VPN Anonima
-Comment[de]=Anonymous VPN
-Path=/snap/bin/
+Comment=Secure VPN powered by Bitmask
+Comment[es]=VPN segura con Bitmask
 Exec=${binaryName}.launcher
 Terminal=false
 Icon=${SNAP}/meta/gui/${binaryName}.png
 Categories=Network;Application;
 StartupNotify=true
-Keywords=VPN;${name};leap
-
+Keywords=VPN;${name};leap;

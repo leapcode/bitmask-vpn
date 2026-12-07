@@ -86,8 +86,7 @@ pkg_snap:
 	-@mkdir -p ../../deploy
 	@echo "[+] building snap..."
 	cd ../..; \
-	snapcraft build; \
-	snapcraft snap
+	snapcraft pack
 	-@rm ../../snap
 	@mv ../../$(BINNAME)* ../../deploy
 

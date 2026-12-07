@@ -1,18 +1,14 @@
 #!/bin/bash
 
-# run the build process for all the providers passed
-# on a environment variable
+# Run the snap build for every provider listed in PROVIDER_LIST.
+# Example: PROVIDER_LIST="riseup bitmask coopvpn" branding/scripts/build-all-providers
 
-: "${PROVIDERS:=riseup}"
+: "${PROVIDER_LIST:=riseup bitmask coopvpn}"
 
 set -e
 
-export XBUILD=yes
-
-for _provider in $PROVIDERS; do
-    export PROVIDER=$_provider;
-    make prepare
-    #make build
-    #make packages
+for _provider in $PROVIDER_LIST; do
+    unset PROVIDERS
+    export PROVIDER=$_provider
     make package_snap
 done

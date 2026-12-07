@@ -3,7 +3,7 @@
 # (c) LEAP Encryption Access Project, 2019-2021
 #########################################################################
 
-.PHONY: all get build icon locales generate_locales clean check_qtifw HAS-qtifw relink_vendor fmt
+.PHONY: all get build icon locales generate_locales clean check_qtifw HAS-qtifw relink_vendor fmt package_snap gen_pkg_snap
 
 XBUILD ?= no
 RELEASE ?= no
@@ -387,10 +387,6 @@ endif
 # packaging templates
 #########################################################################
 
-bump_snap:
-	@sed -i 's/^version:.*$$/version: ${VERSION}/' snap/snapcraft.yaml
-	@sed -i 's/^.*echo .*version.txt$$/        echo ${VERSION} > $$SNAPCRAFT_PRIME\/snap\/version.txt/' snap/snapcraft.yaml
-
 local_snap:
 	# just to be able to debug stuff locally in the same way as it's really built @canonical
 	# but multipass is the way to go, nowadays
@@ -408,7 +404,7 @@ endif
 vendor: gen_providers_json prepare_templates gen_pkg_snap gen_pkg_deb
 
 gen_providers_json:
-	@VENDOR_PATH=${VENDOR_PATH} branding/scripts/gen-providers-json gui/providers/providers.json
+	@VENDOR_PATH=${VENDOR_PATH} ${PROVIDERS_EXPORT} ${DEFAULT_PROVIDER_EXPORT} branding/scripts/gen-providers-json gui/providers/providers.json
 
 prepare_templates: tgz
 	@mkdir -p build/${PROVIDER}/bin/ deploy
@@ -442,22 +438,21 @@ endif
 
 gen_pkg_snap:
 ifeq (${PLATFORM}, linux)
-	@mkdir -p build/${PROVIDER}
-	@cp -r ${TEMPLATES}/snap build/${PROVIDER}
-	@VERSION=${VERSION} VENDOR_PATH=${VENDOR_PATH} PROVIDER=${PROVIDER} ${SCRIPTS}/generate-snap build/${PROVIDER}/snap/data.json
-	@cp pkg/pickle/helpers/se.leap.bitmask.snap.policy build/${PROVIDER}/snap/local/pre/
-	@cp pkg/pickle/helpers/bitmask-root build/${PROVIDER}/snap/local/pre/
+	@rm -rf build/${PROVIDER}/snap
+	@mkdir -p build/${PROVIDER}/snap/local/polkit build/${PROVIDER}/snap/gui
+	@cp -r ${TEMPLATES}/snap/. build/${PROVIDER}/snap/
+	@VERSION="${VERSION}" VENDOR_PATH="${VENDOR_PATH}" PROVIDER="${PROVIDER}" \
+		APPNAME="${APPNAME}" TARGET="${TARGET}" ${PROVIDERS_EXPORT} ${DEFAULT_PROVIDER_EXPORT} \
+		${SCRIPTS}/generate-snap build/${PROVIDER}/snap/data.json
+	@cp pkg/pickle/helpers/se.leap.bitmask.snap.policy \
+		build/${PROVIDER}/snap/local/polkit/se.leap.bitmask.${TARGET}.policy
 	@cd build/${PROVIDER}/snap && python3 generate.py
-	@rm build/${PROVIDER}/snap/data.json build/${PROVIDER}/snap/snapcraft-template.yaml
-	@mkdir -p build/${PROVIDER}/snap/gui
+	@rm -rf build/${PROVIDER}/snap/__pycache__
 ifeq (${VENDOR_PATH}, providers)
-	@cp ${VENDOR_PATH}/${PROVIDER}/assets/icon.svg build/${PROVIDER}/snap/gui/icon.svg
-	@cp ${VENDOR_PATH}/${PROVIDER}/assets/icon.png build/${PROVIDER}/snap/gui/${PROVIDER}-vpn.png
+	@cp ${VENDOR_PATH}/${PROVIDER}/assets/icon.png build/${PROVIDER}/snap/gui/${TARGET}.png
 else
-	@cp ${VENDOR_PATH}/assets/icon.svg build/${PROVIDER}/snap/gui/icon.svg
-	@cp ${VENDOR_PATH}/assets/icon.png build/${PROVIDER}/snap/gui/${PROVIDER}-vpn.png
+	@cp ${VENDOR_PATH}/assets/icon.png build/${PROVIDER}/snap/gui/${TARGET}.png
 endif
-	@rm build/${PROVIDER}/snap/generate.py
 endif
 
 
@@ -479,11 +474,13 @@ package_win: build installer
 package_snap_in_docker:
 	@${MAKE} -C docker package_snap
 
-package_snap:
+package_snap: gen_pkg_snap
 	@-unlink snap
-	@cp build/${PROVIDER}/snap/local/${TARGET}.desktop build/${PROVIDER}/snap/gui/
 	@ln -s build/${PROVIDER}/snap snap
-	@${MAKE} -C build/${PROVIDER} pkg_snap
+	@mkdir -p deploy
+	@snapcraft pack
+	@mv ${TARGET}_*.snap deploy/
+	@-unlink snap
 
 prepare_deb:
 	@${MAKE} -C build/${PROVIDER} prepare_deb
