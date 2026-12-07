@@ -85,7 +85,7 @@ yay riseup-vpn
 There is also a package in the [Snap store](https://snapcraft.io/riseup-vpn).
 
 ```
-sudo snap install riseup-vpn
+sudo snap install riseup-vpn --classic
 ```
 
 ## Build
@@ -99,7 +99,7 @@ PROVIDER=riseup make vendor
 make build
 ```
 
-To build you need at least go 1.22.
+To build you need at least go 1.26.
 
 ## Test
 
