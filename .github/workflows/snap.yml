@@ -1,0 +1,52 @@
+name: Snap
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - '[0-9]*'
+
+permissions:
+  contents: read
+
+jobs:
+  snap:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: riseup
+          - provider: bitmask
+            providers: riseup,coopvpn
+            default_provider: ''
+          - provider: coopvpn
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Generate snapcraft project
+        run: |
+          if [ -n "${{ matrix.providers }}" ]; then
+            unset PROVIDER
+            export PROVIDERS="${{ matrix.providers }}"
+            export DEFAULT_PROVIDER="${{ matrix.default_provider }}"
+            make gen_pkg_snap
+          else
+            unset PROVIDERS DEFAULT_PROVIDER
+            make gen_pkg_snap PROVIDER="${{ matrix.provider }}"
+          fi
+          ln -sfn "build/${{ matrix.provider }}/snap" snap
+
+      - name: Build snap
+        uses: snapcore/action-build@v1
+        id: build
+
+      - name: Upload snap artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.provider }}-snap
+          path: ${{ steps.build.outputs.snap }}
+          if-no-files-found: error
