@@ -304,6 +304,8 @@ int main(int argc, char **argv) {
         app.setWindowIcon(QIcon(":/vendor/riseup.svg"));
     } else if (appName == "Bitmask") {
         app.setWindowIcon(QIcon(":/vendor/bitmask.svg"));
+    } else if (appName == "CoopVPN") {
+        app.setWindowIcon(QIcon(":/vendor/coopvpn.svg"));
     }
 
     QString locale = staticSettings->value("locale", QLocale().name()).toString();
