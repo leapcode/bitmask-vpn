@@ -34,10 +34,6 @@ const (
 	systemOpenvpnPath = "/usr/sbin/openvpn"
 )
 
-var (
-	snapOpenvpnPath = "/snap/bin/" + config.ProviderConfig.BinaryName + ".openvpn"
-)
-
 func getPlatformOpenvpnFlags() []string {
 	return []string{
 		"--script-security", "1",
@@ -56,7 +52,8 @@ func daemonize() {}
 
 func getOpenvpnPath() string {
 	if os.Getenv("SNAP") != "" {
-		return snapOpenvpnPath
+		snapName := config.SnapName(config.ProviderConfig.BinaryName)
+		return "/snap/bin/" + snapName + ".openvpn"
 	}
 	return systemOpenvpnPath
 }

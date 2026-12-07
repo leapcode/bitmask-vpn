@@ -29,7 +29,7 @@ Expected paths:
     /usr/local/sbin/bitmask-root
 
   When installed by snap:
-    /snap/bin/riseup-vpn.bitmask-root
+    /snap/bin/<snap-name>.bitmask-root
 
 USAGE:
   bitmask-root firewall stop
@@ -124,7 +124,34 @@ OPENVPN_GROUP = get_no_group_name()
 LEAPOPENVPN = "LEAPOPENVPN"
 OPENVPN_SYSTEM_BIN = "/usr/sbin/openvpn"  # Debian location
 OPENVPN_LEAP_BIN = "/usr/local/sbin/leap-openvpn"  # installed by bundle
-OPENVPN_SNAP_BIN = "/snap/bin/riseup-vpn.openvpn"  # installed by snap
+
+
+def get_snap_name():
+    """
+    Return the snap name, even when pkexec has stripped the snap environment.
+    """
+    name = os.environ.get("SNAP_NAME", "")
+    if name:
+        return name
+
+    argv0 = os.path.abspath(sys.argv[0])
+    if argv0.startswith("/snap/bin/"):
+        base = os.path.basename(argv0)
+        if base.endswith(".bitmask-root"):
+            return base[:-len(".bitmask-root")]
+    if argv0.startswith("/snap/"):
+        parts = argv0.split(os.sep)
+        if len(parts) > 2 and parts[2] != "bin":
+            return parts[2]
+    return "riseup-vpn"
+
+
+def is_snap():
+    return bool(os.environ.get("SNAP") or os.environ.get("SNAP_NAME")
+                or os.path.abspath(sys.argv[0]).startswith("/snap/"))
+
+
+OPENVPN_SNAP_BIN = "/snap/bin/{}.openvpn".format(get_snap_name())
 
 FIXED_FLAGS = [
     "--setenv", "LEAPOPENVPN", "1",
@@ -413,7 +440,7 @@ def get_openvpn_bin():
     Return the path for either the system openvpn or the one the
     bundle has put there.
     """
-    if os.environ.get('SNAP') and os.path.isfile(OPENVPN_SNAP_BIN):
+    if is_snap() and os.path.isfile(OPENVPN_SNAP_BIN):
         # the snap option should be removed from the debian package.
         return OPENVPN_SNAP_BIN
 

@@ -4,7 +4,7 @@
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
 
-  <vendor>LEAP Encryption Access Project Project</vendor>
+  <vendor>LEAP Encryption Access Project</vendor>
   <vendor_url>http://leap.se/</vendor_url>
 
   <action id="se.leap.bitmask.${applicationName}.policy">

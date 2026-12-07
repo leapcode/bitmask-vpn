@@ -286,7 +286,8 @@ func runBitmaskRoot(arg ...string) error {
 
 func bitmaskRootPath() (string, error) {
 	if os.Getenv("SNAP") != "" {
-		path := "/snap/bin/" + config.ProviderConfig.BinaryName + ".bitmask-root"
+		snapName := config.SnapName(config.ProviderConfig.BinaryName)
+		path := "/snap/bin/" + snapName + ".bitmask-root"
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			return path, nil
 		}
@@ -301,7 +302,8 @@ func bitmaskRootPath() (string, error) {
 
 func getOpenvpnPath() string {
 	if os.Getenv("SNAP") != "" {
-		return "/snap/bin/" + config.ProviderConfig.BinaryName + ".openvpn"
+		snapName := config.SnapName(config.ProviderConfig.BinaryName)
+		return "/snap/bin/" + snapName + ".openvpn"
 	}
 	return systemOpenvpnPath
 }
