@@ -87,6 +87,7 @@
         <file>resources/riseup_connecting_bg.png</file>
         <file>resources/riseup_disconnected_bg.png</file>
         <file>resources/riseup_green_shield.svg</file>
+        <file>resources/riseup/riseup_banner.png</file>
 
         <!-- calyx assets -->
         <file>resources/calyx/calyx-shield-green.png</file>
@@ -102,6 +103,7 @@
         <file>resources/bitmask/bitmask_connected_bg.png</file>
         <file>resources/bitmask/bitmask_connecting_bg.png</file>
         <file>resources/bitmask/bitmask_disconnected_bg.png</file>
+        <file>resources/bitmask/bitmask_banner.png</file>
 
        <!-- fonts -->
         <file alias="poppins-regular.ttf">resources/fonts/Poppins-Regular.ttf</file>

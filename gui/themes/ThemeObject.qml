@@ -12,6 +12,8 @@ QtObject {
     property string iconOff: theme.iconOff
     property string iconConnecting: theme.iconConnecting
     property string iconSplash: theme.iconSplash
+    // placeholder for providers without their own drawer banner
+    property string bannerImage: "../resources/bitmask/bitmask_banner.png"
     property string bgConnecting: ""
     property string bgConnected: ""
     property string bgDisconnected: ""

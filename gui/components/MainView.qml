@@ -19,7 +19,14 @@ Page {
         id: settingsDrawer
         width: parent.width * 0.65
         height: parent.height
+        // Material Drawer sets explicit per-edge padding (roundedScale/safe areas);
+        // "padding: 0" alone does not override it.
+        topPadding: 0
+        bottomPadding: 0
+        leftPadding: 0
+        rightPadding: 0
         background: Rectangle {
+            id: drawerBackground
             Rectangle {
                 x: parent.width
                 width: 1
@@ -29,21 +36,73 @@ Page {
             }
         }
 
-        ListView {
-            focus: true
-            currentIndex: -1
+        ColumnLayout {
             anchors.fill: parent
+            spacing: 0
 
-            model: navItems
-            delegate: ItemDelegate {
-                width: parent.width
-                text: model.modelData.text
-                highlighted: ListView.isCurrentItem
-                icon.color: "transparent"
-                icon.source: model.modelData.icon
-                onClicked: {
-                    settingsDrawer.close();
-                    model.modelData.triggered();
+            Image {
+                Layout.fillWidth: true
+                // source images are 2:1
+                Layout.preferredHeight: settingsDrawer.width / 2
+                source: customTheme.bannerImage
+                fillMode: Image.PreserveAspectCrop
+            }
+
+            Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                leftPadding: 16
+                rightPadding: 16
+                topPadding: 8
+                bottomPadding: 8
+                text: ctx && ctx.providerDisplayName ? ctx.providerDisplayName : appName
+                color: "black"
+                font.pixelSize: Theme.fontSize
+                background: Rectangle {
+                    color: Qt.darker(drawerBackground.color, 1.06)
+                    // inset: dark inner shadow along the top edge
+                    Rectangle {
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            top: parent.top
+                        }
+                        height: 4
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: "#33000000" }
+                            GradientStop { position: 1; color: "transparent" }
+                        }
+                    }
+                    // inset: light inner highlight along the bottom edge
+                    Rectangle {
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            bottom: parent.bottom
+                        }
+                        height: 1
+                        color: "#66ffffff"
+                    }
+                }
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                focus: true
+                currentIndex: -1
+
+                model: navItems
+                delegate: ItemDelegate {
+                    width: parent.width
+                    text: model.modelData.text
+                    highlighted: ListView.isCurrentItem
+                    icon.color: "transparent"
+                    icon.source: model.modelData.icon
+                    onClicked: {
+                        settingsDrawer.close();
+                        model.modelData.triggered();
+                    }
                 }
             }
         }

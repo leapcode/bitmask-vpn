@@ -189,6 +189,8 @@ ApplicationWindow {
             return "qrc:/themes/Calyx.qml";
         } else if (providerFlavor.startsWith("bitmask-vpn") || providerFlavor == "Bitmask") {
             return "qrc:/themes/Bitmask.qml";
+        } else if (providerFlavor.startsWith("coopvpn-vpn") || providerFlavor == "CoopVPN") {
+            return "qrc:/themes/Bitmask.qml";
         } else {
             // we should do a Default theme, with a fallback
             // mechanism
