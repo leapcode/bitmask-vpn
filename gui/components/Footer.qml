@@ -51,7 +51,7 @@ ToolBar {
         Image {
             id: lightning
             smooth: true
-            visible: ctx != undefined & root.selectedGateway == "auto"
+            visible: ctx != undefined && root.selectedGateway == "auto"
             width: 16
             source: "../resources/lightning.svg"
             fillMode: Image.PreserveAspectFit
@@ -67,6 +67,7 @@ ToolBar {
             colorizationColor: getLocationColor()
             colorization: 1.0
             antialiasing: true
+            visible: lightning.visible
         }
 
         Label {
@@ -161,28 +162,16 @@ ToolBar {
     }
 
     function locationStr() {
-        if (ctx && ctx.status == "on") {
-            if (ctx.currentLocation && ctx.currentCountry) {
-                let s = ctx.currentLocation + ", " + ctx.currentCountry;
-                /*
-                if (root.selectedGateway == "auto") {
-                    s = "🗲 " + s
-                }
-                */
-                return s;
-            }
+        if (ctx && ctx.status == "on" && ctx.currentLocation && ctx.currentCountry) {
+            return ctx.currentLocation + ", " + ctx.currentCountry;
         }
         if (root.selectedGateway == "auto") {
-            if (ctx && ctx.locations && ctx.bestLocation) {
-                //return "🗲 " + getCanonicalLocation(ctx.bestLocation)
-                return getCanonicalLocation(ctx.bestLocation);
-            } else {
-                return qsTr("Recommended");
-            }
+            return qsTr("Recommended");
         }
-        if (ctx && ctx.locations && ctx.locationLabels) {
+        if (ctx && ctx.locationLabels) {
             return getCanonicalLocation(root.selectedGateway);
         }
+        return "";
     }
 
     // returns the composite of Location, CC
