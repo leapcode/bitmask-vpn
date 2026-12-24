@@ -1,12 +1,17 @@
 ---
+include:
+  - local: ci/mirror-pr-gitlab-ci.yaml
+
 stages:
   - lint
   - build
   - package
+  - mirror
 
 build_test:
   image: registry.0xacab.org/jkito/bitmask-vpn:latest
   stage: build
+  rules: !reference [.mirror_pr_skip, rules]
   script:
     - make test
     - patch -p1 < docker/*.patch
@@ -23,6 +28,7 @@ build_test:
 lint:
   image: golangci/golangci-lint:latest-alpine
   stage: build
+  rules: !reference [.mirror_pr_skip, rules]
   script:
     - golangci-lint run ./pkg/... ./cmd/...
   tags:
@@ -30,6 +36,7 @@ lint:
 
 build_macos:
   stage: build
+  rules: !reference [.mirror_pr_skip, rules]
   script:
     - export PROVIDERS=coopvpn,riseup
     - export APPNAME=Bitmask
@@ -56,6 +63,7 @@ build_macos:
 build_Arch_Linux_package:
   image: archlinux
   stage: package
+  rules: !reference [.mirror_pr_skip, rules]
   before_script:
     - "pacman -Suy base-devel --noconfirm"
     - "useradd non_root"
@@ -78,6 +86,7 @@ build_Arch_Linux_package:
 
 build_debian_package:
   stage: package
+  rules: !reference [.mirror_pr_skip, rules]
   image: debian:sid
   before_script:
     - "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -q -y make sudo"
@@ -100,6 +109,7 @@ build_debian_package:
 
 build_ubuntu22_package:
   stage: package
+  rules: !reference [.mirror_pr_skip, rules]
   image: ubuntu:22.04
   before_script:
     - "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -q -y software-properties-common make sudo"
@@ -124,6 +134,7 @@ build_ubuntu22_package:
 
 build_ubuntu24_package:
   stage: package
+  rules: !reference [.mirror_pr_skip, rules]
   image: ubuntu:24.04
   before_script:
     - "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -q -y software-properties-common make sudo"

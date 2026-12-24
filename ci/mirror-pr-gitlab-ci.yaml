@@ -1,0 +1,37 @@
+# GitHub PR -> GitLab MR mirroring for leapcode/bitmask-vpn.
+# Included from the root .gitlab-ci.yml. Started manually from a web/API
+# pipeline with PRS set to the GitHub PR numbers.
+
+variables:
+  PRS:
+    description: "GitHub PR numbers to mirror, space separated (e.g. 1234 5678)"
+
+# Keep the normal pipeline out of mirror-only runs (web/API with PRS set).
+.mirror_pr_skip:
+  rules:
+    - if: '$PRS && ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api")'
+      when: never
+    - when: on_success
+
+mirror_github_prs:
+  stage: mirror
+  image: registry.gitlab.com/gitlab-org/cli:latest
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
+      when: manual
+      allow_failure: true
+  resource_group: mirror_github_prs
+  tags:
+    - linux
+  variables:
+    GITLAB_HOST: $CI_SERVER_HOST
+    GITLAB_PROJECT: $CI_PROJECT_PATH
+    GITLAB_REPO_URL: "https://oauth2:${GITLAB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+    GIT_TERMINAL_PROMPT: "0"
+  before_script:
+    - apk add --no-cache bash
+  script:
+    - |
+      test -n "${PRS:-}" || { echo "PRS is empty: set the GitHub PR numbers"; exit 1; }
+      test -n "${GITLAB_TOKEN:-}" || { echo "set a masked GITLAB_TOKEN project variable with api scope"; exit 1; }
+      bash ci/mirror-pr leapcode/bitmask-vpn $PRS

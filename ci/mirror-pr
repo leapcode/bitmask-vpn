@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ $# -lt 2 ]; then
+  echo "usage: ${0##*/} <github owner/repo> <pr>... (env: GITLAB_HOST, GITLAB_PROJECT, GITLAB_REPO_URL, TARGET_BRANCH, MAX_PARALLEL)" >&2
+  exit 1
+fi
+
+gh_repo=$1
+shift
+
+for pr in "$@"; do
+  if ! [[ $pr =~ ^[0-9]+$ ]]; then
+    echo "not a PR number: $pr" >&2
+    exit 1
+  fi
+done
+
+if [ -z "${GITLAB_HOST:-}" ]; then
+  echo "set GITLAB_HOST to your GitLab hostname, e.g. gitlab.example.com" >&2
+  exit 1
+fi
+
+host=$GITLAB_HOST
+gl_repo=${GITLAB_PROJECT:-$gh_repo}
+max=${MAX_PARALLEL:-4}
+
+if ! command -v glab >/dev/null; then
+  echo "glab not found" >&2
+  exit 1
+fi
+
+github=https://github.com/$gh_repo.git
+gitlab=${GITLAB_REPO_URL:-https://$host/$gl_repo.git}
+
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/pr-mirror/$gh_repo.git
+git init -q --bare "$cache"
+cd "$cache"
+
+if [ -n "${TARGET_BRANCH:-}" ]; then
+  base=$TARGET_BRANCH
+else
+  base=$(
+    git ls-remote --symref "$gitlab" HEAD \
+      | awk '$1=="ref:"{sub("refs/heads/","",$2); print $2}'
+  )
+fi
+
+base_ref=refs/remotes/gitlab/$base
+git fetch -q --no-tags "$gitlab" "+refs/heads/$base:$base_ref"
+
+mirror() {
+  local pr=$1
+  local branch=github/pr/$1
+  local src=refs/heads/prsrc/$1
+  local worktree head_sha title description unapplied_shas
+  local -a pr_commits picks
+
+  git fetch -q --no-tags --no-write-fetch-head "$github" "+refs/pull/$pr/head:$src"
+
+  unapplied_shas=$(
+    git cherry "$base_ref" "$src" \
+      | awk '/^\+/{print $2}' \
+      | tr '\n' ' '
+  )
+  unapplied_shas=" $unapplied_shas "
+
+  mapfile -t pr_commits < <(git rev-list --reverse --no-merges "$base_ref..$src")
+
+  picks=()
+  for sha in "${pr_commits[@]}"; do
+    case "$unapplied_shas" in
+      *" $sha "*)
+        picks+=("$sha")
+        ;;
+    esac
+  done
+
+  if [ ${#picks[@]} -eq 0 ]; then
+    echo "PR #$pr: already in $base" >&2
+    return 1
+  fi
+
+  worktree=$(mktemp -d)
+  git worktree add -q --detach "$worktree" "$base_ref"
+
+  if ! git -C "$worktree" -c user.name=github-pr-mirror -c user.email=github-pr-mirror@localhost \
+      cherry-pick --empty=drop "${picks[@]}"; then
+    git -C "$worktree" cherry-pick --abort || true
+    git worktree remove --force "$worktree"
+    echo "PR #$pr: cherry-pick conflict, aborted" >&2
+    return 1
+  fi
+
+  head_sha=$(git -C "$worktree" rev-parse HEAD)
+  title=$(git -C "$worktree" log -1 --format=%s)
+  description=$(git -C "$worktree" log -1 --format=%b)
+  git worktree remove --force "$worktree"
+
+  git push -q "$gitlab" "+$head_sha:refs/heads/$branch"
+
+  if [ -n "$description" ]; then
+    description+=$'\n\n'
+  fi
+  description+="Source: https://github.com/$gh_repo/pull/$pr"
+
+  glab mr create \
+    -R "$host/$gl_repo" \
+    --source-branch "$branch" \
+    --target-branch "$base" \
+    --title "[GitHub PR: $pr] $title" \
+    --description "$description" \
+    --push=false \
+    --yes
+}
+
+fail=0
+
+drain() {
+  local pid
+
+  for pid in "$@"; do
+    wait "$pid" || fail=1
+  done
+}
+
+pids=()
+for pr in "$@"; do
+  mirror "$pr" &
+  pids+=("$!")
+
+  if (( ${#pids[@]} >= max )); then
+    drain "${pids[@]}"
+    pids=()
+  fi
+done
+
+drain "${pids[@]}"
+exit "$fail"
